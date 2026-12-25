@@ -1,0 +1,10 @@
+{
+  "anchored_at": "2026-12-25T19:47:58Z",
+  "computed_at": "2026-12-24T21:53:15.270Z",
+  "first_snapshot_id": 41,
+  "last_snapshot_id": 793,
+  "leaf_count": 751,
+  "log_date": "2026-12-24",
+  "merkle_root": "12797a9febfd00f67a15f8d698d5a7f3e4999b021fb7c6cf7271736ca52748db",
+  "source_url": "https://mcpmesh.com/v1/log?format=json"
+}

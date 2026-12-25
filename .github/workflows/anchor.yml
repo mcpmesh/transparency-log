@@ -1,0 +1,39 @@
+name: Anchor Daily Merkle Root
+
+on:
+  schedule:
+    - cron: '30 0 * * *' # Daily 00:30 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  anchor:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout transparency log
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Fetch & anchor new Merkle roots (fail loudly on retroactive change)
+        run: python3 anchor.py
+
+      - name: Verify hash chain integrity
+        run: python3 verify.py
+
+      - name: Commit & push if new roots were anchored
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No new Merkle roots to anchor."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add roots/ chain.jsonl
+          git commit -m "chore(anchor): append daily mcpmesh.com Merkle root(s) [$(date -u +%Y-%m-%d)]"
+          git push
