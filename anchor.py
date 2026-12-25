@@ -51,14 +51,19 @@ def fetch_roots(url: str = LOG_URL) -> list[dict]:
     return [by_date[d] for d in sorted(by_date.keys())]
 
 
-def anchor_roots(roots: list[dict]) -> int:
+def anchor_roots(roots: list[dict], *, include_today: bool = False) -> int:
     ROOTS_DIR.mkdir(parents=True, exist_ok=True)
     last_seq, prev_hash = load_last_chain_entry()
+    today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     added = 0
+    skipped_today = 0
     tamper_detected = []
 
     for r in roots:
         log_date = str(r["log_date"]).strip()[:10]
+        if not include_today and log_date >= today_utc:
+            skipped_today += 1
+            continue
         merkle_root = str(r["merkle_root"]).strip().lower()
         root_file = ROOTS_DIR / f"{log_date}.json"
 
@@ -111,7 +116,8 @@ def anchor_roots(roots: list[dict]) -> int:
             print(f"ERROR [TAMPER DETECTED] {msg}", file=sys.stderr)
         return -1
 
-    print(f"Done. Newly anchored: {added}")
+    suffix = f" (skipped {skipped_today} in-progress UTC day(s) >= {today_utc})" if skipped_today else ""
+    print(f"Done. Newly anchored: {added}{suffix}")
     return added
 
 
