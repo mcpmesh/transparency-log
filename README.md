@@ -13,19 +13,23 @@ This repository pulls strictly from the public endpoint `https://mcpmesh.com/v1/
 ```text
 roots/YYYY-MM-DD.json          # Immutable daily Merkle root snapshots
 chain.jsonl                    # Append-only hash-chained ledger
-anchor.py                      # Daily pull + tamper-detection script
-verify.py                      # Zero-dependency local verifier
+chain.jsonl.ots                # OpenTimestamps Bitcoin anchor proof (updated by CI)
+corrections.jsonl              # Append-only errata & false-positive retraction log
+anchor.py                      # Daily pull + finalized-UTC-day tamper-detection script
+verify.py                      # Zero-dependency local, --live & --hash proof verifier
 .github/workflows/anchor.yml   # Daily 00:30 UTC GitHub Action
 ```
 
 ## Verify Locally
 ```bash
+# Verify local hash chain + corrections.jsonl
 python3 verify.py
-```
 
-To also cross-check against live `https://mcpmesh.com/v1/log?format=json`:
-```bash
+# Cross-check against live https://mcpmesh.com/v1/log?format=json
 python3 verify.py --live
+
+# Cryptographically verify a single vendor snapshot against the GitHub-anchored Merkle root
+python3 verify.py --hash <schema_sha256>
 ```
 
 ## Scope Note

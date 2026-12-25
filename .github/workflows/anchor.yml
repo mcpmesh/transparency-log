@@ -23,10 +23,22 @@ jobs:
       - name: Fetch & anchor new Merkle roots (fail loudly on retroactive change)
         run: python3 anchor.py
 
-      - name: Verify hash chain integrity
+      - name: Verify hash chain & errata integrity
         run: python3 verify.py
 
-      - name: Commit & push if new roots were anchored
+      - name: Timestamp chain.jsonl on Bitcoin via OpenTimestamps (best-effort, $0)
+        continue-on-error: true
+        run: |
+          if [ -z "$(git status --porcelain roots/ chain.jsonl)" ] && [ -f chain.jsonl.ots ]; then
+            echo "chain.jsonl unchanged and chain.jsonl.ots already exists."
+            exit 0
+          fi
+          pip install --quiet opentimestamps-client
+          rm -f chain.jsonl.ots
+          ots stamp chain.jsonl
+          echo "Created OpenTimestamps Bitcoin anchor: chain.jsonl.ots"
+
+      - name: Commit & push if new roots or OTS proof were created
         run: |
           if [ -z "$(git status --porcelain)" ]; then
             echo "No new Merkle roots to anchor."
@@ -35,5 +47,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add roots/ chain.jsonl
-          git commit -m "chore(anchor): append daily mcpmesh.com Merkle root(s) [$(date -u +%Y-%m-%d)]"
+          if [ -f chain.jsonl.ots ]; then
+            git add chain.jsonl.ots
+          fi
+          git commit -m "chore(anchor): append daily mcpmesh.com Merkle root(s) & OTS proof [$(date -u +%Y-%m-%d)]"
           git push
