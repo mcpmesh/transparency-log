@@ -9,8 +9,8 @@ from pathlib import Path
 
 LOG_URL = "https://mcpmesh.com/v1/log?format=json"
 ROOT = Path(__file__).resolve().parent
-ROOTS_DIR = ROOT / "roots"
-CHAIN_PATH = ROOT / "chain.jsonl"
+ROOTS_DIR = ROOT / "roots-v2"
+CHAIN_PATH = ROOT / "chain-v2.jsonl"
 GENESIS_HASH = "0" * 64
 
 
@@ -62,7 +62,7 @@ def verify_chain() -> dict[str, str]:
         expected_prev = claimed_hash
         expected_seq += 1
 
-    print(f"OK: verified {expected_seq} chained Merkle root(s) in chain.jsonl & roots/")
+    print(f"OK: verified {expected_seq} chained Merkle root(s) in {CHAIN_PATH.name} & {ROOTS_DIR.name}/")
     return anchored_by_date
 
 

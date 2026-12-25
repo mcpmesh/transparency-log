@@ -9,8 +9,8 @@ from pathlib import Path
 
 LOG_URL = "https://mcpmesh.com/v1/log?format=json"
 ROOT = Path(__file__).resolve().parent
-ROOTS_DIR = ROOT / "roots"
-CHAIN_PATH = ROOT / "chain.jsonl"
+ROOTS_DIR = ROOT / "roots-v2"
+CHAIN_PATH = ROOT / "chain-v2.jsonl"
 GENESIS_HASH = "0" * 64
 
 

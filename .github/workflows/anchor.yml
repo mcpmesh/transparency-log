@@ -26,17 +26,17 @@ jobs:
       - name: Verify hash chain & errata integrity
         run: python3 verify.py
 
-      - name: Timestamp chain.jsonl on Bitcoin via OpenTimestamps (best-effort, $0)
+      - name: Timestamp chain-v2.jsonl on Bitcoin via OpenTimestamps (best-effort, $0)
         continue-on-error: true
         run: |
-          if [ -z "$(git status --porcelain roots/ chain.jsonl)" ] && [ -f chain.jsonl.ots ]; then
-            echo "chain.jsonl unchanged and chain.jsonl.ots already exists."
+          if [ -z "$(git status --porcelain roots-v2/ chain-v2.jsonl)" ] && [ -f chain-v2.jsonl.ots ]; then
+            echo "chain-v2.jsonl unchanged and chain-v2.jsonl.ots already exists."
             exit 0
           fi
           pip install --quiet opentimestamps-client
-          rm -f chain.jsonl.ots
-          ots stamp chain.jsonl
-          echo "Created OpenTimestamps Bitcoin anchor: chain.jsonl.ots"
+          rm -f chain-v2.jsonl.ots
+          ots stamp chain-v2.jsonl
+          echo "Created OpenTimestamps Bitcoin anchor: chain-v2.jsonl.ots"
 
       - name: Commit & push if new roots or OTS proof were created
         run: |
@@ -46,9 +46,9 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add roots/ chain.jsonl
-          if [ -f chain.jsonl.ots ]; then
-            git add chain.jsonl.ots
+          git add roots-v2/ chain-v2.jsonl
+          if [ -f chain-v2.jsonl.ots ]; then
+            git add chain-v2.jsonl.ots
           fi
-          git commit -m "chore(anchor): append daily mcpmesh.com Merkle root(s) & OTS proof [$(date -u +%Y-%m-%d)]"
+          git commit -m "chore(anchor): append daily mcpmesh.com v2 Merkle root(s) & OTS proof [$(date -u +%Y-%m-%d)]"
           git push
