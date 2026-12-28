@@ -20,6 +20,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Run unit tests for anchor & verifier
+        run: python3 -m unittest -v test_transparency_log.py
+
       - name: Fetch & anchor new Merkle roots (fail loudly on retroactive change)
         run: python3 anchor.py
 
