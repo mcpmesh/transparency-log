@@ -26,8 +26,8 @@ jobs:
       - name: Fetch & anchor new Merkle roots (fail loudly on retroactive change)
         run: python3 anchor.py
 
-      - name: Verify hash chain & errata integrity
-        run: python3 verify.py
+      - name: Verify hash chain, live parity & errata integrity
+        run: python3 verify.py --live
 
       - name: Timestamp chain-v2.jsonl on Bitcoin via OpenTimestamps (best-effort, $0)
         continue-on-error: true
@@ -43,7 +43,7 @@ jobs:
 
       - name: Commit & push if new roots or OTS proof were created
         run: |
-          if [ -z "$(git status --porcelain)" ]; then
+          if [ -z "$(git status --porcelain roots-v2/ chain-v2.jsonl chain-v2.jsonl.ots)" ]; then
             echo "No new Merkle roots to anchor."
             exit 0
           fi
