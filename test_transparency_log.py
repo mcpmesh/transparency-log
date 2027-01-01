@@ -169,6 +169,105 @@ class TestTransparencyLog(unittest.TestCase):
         self.assertGreaterEqual(len(anchored), 4)
         self.assertGreaterEqual(verify.verify_corrections(), 1)
 
+    def test_rfc8032_ed25519_official_test_vectors(self):
+        # RFC 8032 Section 7.1 TEST 1 (empty message)
+        pub1 = bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+        sig1 = bytes.fromhex(
+            "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155"
+            "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+        )
+        self.assertTrue(verify.verify_ed25519_raw(pub1, b"", sig1))
+        self.assertFalse(verify.verify_ed25519_raw(pub1, b"x", sig1))
+
+        # RFC 8032 Section 7.1 TEST 2 (1-byte message 0x72)
+        pub2 = bytes.fromhex("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c")
+        sig2 = bytes.fromhex(
+            "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
+            "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"
+        )
+        self.assertTrue(verify.verify_ed25519_raw(pub2, b"\x72", sig2))
+        bad_sig2 = bytearray(sig2)
+        bad_sig2[0] ^= 0x01
+        self.assertFalse(verify.verify_ed25519_raw(pub2, b"\x72", bytes(bad_sig2)))
+
+    def test_verify_signed_verdict_matches_production_jwks_and_rejects_tampering(self):
+        # Real signed_verdict + JWKS emitted by mcpmesh.com Node crypto.sign(Ed25519)
+        jwks = {
+            "keys": [
+                {
+                    "kty": "OKP",
+                    "crv": "Ed25519",
+                    "x": "8eKYgsTTUFb77hNPvMbdz2TfyJ9JavCUaTiJzA75ue4",
+                    "kid": "mcpmesh-ed25519-v1",
+                    "use": "sig",
+                    "alg": "EdDSA",
+                }
+            ]
+        }
+        signed_verdict = {
+            "alg": "EdDSA",
+            "kid": "mcpmesh-ed25519-v1",
+            "jwks_url": "https://mcpmesh.com/.well-known/jwks.json",
+            "issued_at": "2027-01-01T18:23:03.302Z",
+            "expires_at": "2027-01-02T18:23:03.302Z",
+            "payload_b64": (
+                "eyJzZXJ2aWNlIjoibWNwbWVzaC5jb20iLCJzY2FubmVyX3ZlcnNpb24iOiJ2NSIsInNsdWciOiJtY3BtZXNoIiwiZW5kcG9pbnRfdXJsIjoi"
+                "aHR0cHM6Ly9tY3BtZXNoLmNvbS9hcGkvbWNwIiwic2NoZW1hX3NoYTI1NiI6IjFmNGRmNWQ2NDY0MzRiYzYzNjA2ZWZmMmE2OWU3OTQ4OTNl"
+                "ZWY4MDIzNmNkMmEyYmI2NTZkMDQyYjM4YTg2YjYiLCJvYnNlcnZlZF9hdCI6IjIwMjctMDEtMDFUMTc6NTE6NTYuOTg4WiIsInZlcmRpY3Qi"
+                "OiJTQUZFX1RPX01PVU5UIiwiaW5qZWN0aW9uX3Jpc2tfc2NvcmUiOjAsImNvbm5lY3RfdG9rZW5fdGF4IjoyOTM0LCJpc3N1ZWRfYXQiOiIy"
+                "MDI3LTAxLTAxVDE4OjIzOjAzLjMwMloiLCJleHBpcmVzX2F0IjoiMjAyNy0wMS0wMlQxODoyMzowMy4zMDJaIn0"
+            ),
+            "sig_ed25519_b64u": "qM3e0POThv7LCszWZZJQa0NahH16mweJCwcI-6X77pu_aT4jxRldiVVkXLJ5Xj_11VsVz94OR6dQz0tECmLuCw",
+        }
+        now_valid = datetime(2027, 1, 1, 20, 0, 0, tzinfo=timezone.utc)
+        payload = verify.verify_signed_verdict(signed_verdict, jwks, expected_slug="mcpmesh", now_utc=now_valid)
+        self.assertEqual(payload["slug"], "mcpmesh")
+        self.assertEqual(payload["verdict"], "SAFE_TO_MOUNT")
+
+        # Expired verdict must fail when check_expiry=True
+        now_expired = datetime(2027, 1, 3, 0, 0, 0, tzinfo=timezone.utc)
+        with self.assertRaises(ValueError):
+            verify.verify_signed_verdict(signed_verdict, jwks, expected_slug="mcpmesh", now_utc=now_expired)
+
+        # Wrong slug must fail
+        with self.assertRaises(ValueError):
+            verify.verify_signed_verdict(signed_verdict, jwks, expected_slug="stripe", now_utc=now_valid)
+
+        # Tampered signature must fail
+        tampered = dict(signed_verdict)
+        tampered["sig_ed25519_b64u"] = "A" + signed_verdict["sig_ed25519_b64u"][1:]
+        with self.assertRaises(ValueError):
+            verify.verify_signed_verdict(tampered, jwks, expected_slug="mcpmesh", now_utc=now_valid)
+
+        # Missing kid in JWKS must fail
+        with self.assertRaises(ValueError):
+            verify.verify_signed_verdict(signed_verdict, {"keys": [{"kty": "OKP", "crv": "Ed25519", "kid": "other", "x": "AAAA"}]}, now_utc=now_valid)
+
+    def test_verify_merkle_proof_obj_detects_stored_root_and_anchor_mismatch(self):
+        leaves = sorted(["mcpmesh:" + "a" * 64, "stripe:" + "b" * 64, "vercel:" + "c" * 64])
+        root, proofs = _build_rfc6962_tree(leaves)
+        leaf_hash = hashlib.sha256(b"\x00" + leaves[0].encode("utf-8")).hexdigest()
+        valid_obj = {
+            "log_date": "2026-12-30",
+            "leaf_payload": leaves[0],
+            "leaf_hash": leaf_hash,
+            "computed_root": root,
+            "stored_root": root,
+            "proof": proofs[0],
+        }
+        computed, is_anchored = verify.verify_merkle_proof_obj(valid_obj, {"2026-12-30": root}, "test-claim")
+        self.assertEqual(computed, root)
+        self.assertTrue(is_anchored)
+
+        # Mismatched stored_root must fail loudly
+        bad_stored = dict(valid_obj, stored_root="f" * 64)
+        with self.assertRaises(ValueError):
+            verify.verify_merkle_proof_obj(bad_stored, {"2026-12-30": root}, "test-claim")
+
+        # Mismatched GitHub anchor must fail loudly
+        with self.assertRaises(ValueError):
+            verify.verify_merkle_proof_obj(valid_obj, {"2026-12-30": "e" * 64}, "test-claim")
+
 
 if __name__ == "__main__":
     unittest.main()
